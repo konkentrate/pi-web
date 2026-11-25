@@ -1404,7 +1404,7 @@ function TextFileViewer({
     try {
       const formData = new FormData();
       formData.append("files", new File([draft], getFileName(filePath), { type: "text/plain" }));
-      const response = await fetch(`${getFileApiUrl(directory, "read").split("?")[0]}?type=upload&conflict=replace`, {
+      const response = await fetch(`${getFileApiUrl(directory, "read").split("?")[0]}?type=upload&conflict=overwrite`, {
         method: "POST",
         body: formData,
       });

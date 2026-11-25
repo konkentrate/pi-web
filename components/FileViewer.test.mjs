@@ -8,7 +8,7 @@ const source = await readFile(new URL("./FileViewer.tsx", import.meta.url), "utf
 
 test("source editing is limited to complete text and saves through the existing upload route", () => {
   assert.match(source, /const canEdit = !isDeletedDiff && !isBinary && !data\?\.truncated && effectiveDisplayMode === "source"/);
-  assert.match(source, /type=upload&conflict=replace/);
+  assert.match(source, /type=upload&conflict=overwrite/);
   assert.match(source, /method: "POST",\s*body: formData/);
   assert.match(source, /if \(!response\.ok \|\| !result\.uploaded\?\.includes\(getFileName\(filePath\)\)\)/);
   assert.match(source, /setSaveError\(error instanceof Error \? error\.message : String\(error\)\)/);
