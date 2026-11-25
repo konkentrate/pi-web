@@ -38,6 +38,7 @@ import {
   loadNonGitCwds,
   loadPinnedCollapsed,
   loadShowIgnoredFiles,
+  loadShowDotDirectories,
   loadSidebarTab,
   rememberCwdGitStatus,
   saveArchiveCollapsed,
@@ -45,6 +46,7 @@ import {
   saveGroupExpansion,
   savePinnedCollapsed,
   saveShowIgnoredFiles,
+  saveShowDotDirectories,
   saveSidebarTab,
   type SidebarTab,
 } from "@/lib/sidebar-prefs";
@@ -563,6 +565,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [changesCount, setChangesCount] = useState(0);
   const [changesCollapsed, setChangesCollapsed] = useState(true);
   const [showIgnoredFiles, setShowIgnoredFiles] = useState(false);
+  const [showDotDirectories, setShowDotDirectories] = useState(false);
   const [explorerRefreshDone, setExplorerRefreshDone] = useState(false);
   const [fileManager, setFileManager] = useState<FileManagerAvailability | null>(null);
   const [fileManagerError, setFileManagerError] = useState<string | null>(null);
@@ -843,6 +846,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     if (archiveFolds.length > 0) setArchiveCollapsed(archiveFolds);
     if (loadFilesCollapsed()) setFilesCollapsed(true);
     if (loadShowIgnoredFiles()) setShowIgnoredFiles(true);
+    if (loadShowDotDirectories()) setShowDotDirectories(true);
     setSidebarPrefsRestored(true);
     forgetRetiredSidebarKeys();
   }, []);
@@ -3012,6 +3016,21 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   );
   // The tree's second view, its changes: there without changes too,
   // disabled, so nothing moves as an agent edits files and commits.
+  const dotDirectoriesButton = (className?: string) => (
+    <ToolbarIconButton
+      onClick={() => {
+        const next = !showDotDirectories;
+        setShowDotDirectories(next);
+        saveShowDotDirectories(next);
+      }}
+      disabled={!explorerCwd}
+      title={t("sidebar.showDotDirectories")}
+      pressed={showDotDirectories}
+      className={className}
+    >
+      <EyeIcon size={keyIconSize} />
+    </ToolbarIconButton>
+  );
   const changesButton = (
     <ToolbarIconButton
       ref={changesKeyRef}
@@ -3298,6 +3317,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
               {uploadButton}
               {refreshButton}
               {ignoredFilesButton()}
+              {dotDirectoriesButton()}
               {changesButton}
               <ToolbarIconButton
                 onClick={() => {
@@ -3369,6 +3389,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
                 {uploadButton}
                 {refreshButton}
                 {ignoredFilesButton("sidebar-files-views-start")}
+                {dotDirectoriesButton()}
                 {changesButton}
               </div>
             )}
@@ -3398,6 +3419,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
                 fileSearchOpen={fileSearchOpen}
                 onFileSearchOpenChange={setFileSearchOpen}
                 showHidden={showIgnoredFiles}
+                showDotDirectories={showDotDirectories}
               />
             )}
           </div>

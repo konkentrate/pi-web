@@ -702,6 +702,7 @@ export async function GET(
     // ignores and what the name list hides, marked with the reason; `.git`
     // and `.DS_Store` stay out either way.
     const showHidden = request.nextUrl.searchParams.get("hidden") === "1";
+    const showDotDirectories = request.nextUrl.searchParams.get("dotdirs") === "1";
     // Avoid per-entry stat calls for normal files and directories. Symlinks and
     // filesystems without directory type information use the stat fallback.
     const dirents = fs.readdirSync(filePath, { withFileTypes: true });
@@ -711,7 +712,7 @@ export async function GET(
         const hidden = hiddenReason(d.name);
         if (hidden === "always" || (hidden && !showHidden)) return [];
         const isDir = resolveDirentIsDirectory(d, path.join(filePath, d.name));
-        if (isDir === null) return [];
+        if (isDir === null || (isDir && d.name.startsWith(".") && !showDotDirectories)) return [];
         const entry = { name: d.name, isDir, size: 0, modified: "" };
         return [hidden ? { ...entry, hidden } : entry];
       })

@@ -1346,6 +1346,10 @@ function TextFileViewer({
   const { isDark } = useTheme();
   const { t } = useI18n();
   const [data, setData] = useState<FileData | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [gitDiff, setGitDiff] = useState<GitFileDiffResponse | null>(null);
   const [gitDiffLoading, setGitDiffLoading] = useState(false);
   const [gitDiffResolved, setGitDiffResolved] = useState(false);
@@ -1391,6 +1395,32 @@ function TextFileViewer({
     viewerStateRef.current.displayMode = nextDisplayMode;
     setDisplayMode(nextDisplayMode);
   }, []);
+
+  const saveDraft = useCallback(async () => {
+    if (draft === null || !data || data.truncated || data.binary) return;
+    setSaving(true);
+    setSaveError(null);
+    const directory = getFileDirectory(filePath);
+    try {
+      const formData = new FormData();
+      formData.append("files", new File([draft], getFileName(filePath), { type: "text/plain" }));
+      const response = await fetch(`${getFileApiUrl(directory, "read").split("?")[0]}?type=upload&conflict=replace`, {
+        method: "POST",
+        body: formData,
+      });
+      const result = await response.json() as { uploaded?: string[]; errors?: Array<{ error: string }> ; error?: string };
+      if (!response.ok || !result.uploaded?.includes(getFileName(filePath))) {
+        throw new Error(result.errors?.[0]?.error ?? result.error ?? "Unable to save file");
+      }
+      setData((current) => current ? { ...current, content: draft, truncated: false, nextOffset: draft.length } : current);
+      setDraft(null);
+      setEditMode(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }, [data, draft, filePath]);
 
   const toggleWrapLines = useCallback(() => {
     setWrapLines((current) => {
@@ -1483,6 +1513,9 @@ function TextFileViewer({
     setLoading(true);
     setError(null);
     setData(null);
+    setDraft(null);
+    setEditMode(false);
+    setSaveError(null);
     setGitDiff(null);
     setGitDiffResolved(false);
     setWatching(false);
@@ -1887,6 +1920,7 @@ function TextFileViewer({
 
   const content = viewerContent;
   const lines = sourceLines;
+  const canEdit = !isDeletedDiff && !isBinary && !data?.truncated && effectiveDisplayMode === "source";
   const displayModes: DisplayMode[] = isDeletedDiff
     ? ["diff"]
     : [
@@ -1959,7 +1993,15 @@ function TextFileViewer({
           )}
 
           <div className="file-viewer-actions">
-            {(onAtMention || onMentionLines) && (
+            {canEdit && (editMode ? (
+              <>
+                <button type="button" className="file-viewer-mode-button" disabled={saving} onClick={() => { setDraft(null); setEditMode(false); setSaveError(null); }}>Cancel</button>
+                <button type="button" className="file-viewer-mode-button" disabled={saving || draft === data?.content} onClick={() => void saveDraft()}>{saving ? "Saving..." : "Save"}</button>
+              </>
+            ) : (
+              <button type="button" className="file-viewer-mode-button" onClick={() => { setDraft(data?.content ?? ""); setEditMode(true); setSaveError(null); }}>Edit</button>
+            ))}
+            {(onAtMention || onMentionLines) && !editMode && (
               <button
                 type="button"
                 onPointerDown={(event) => event.preventDefault()}
@@ -2054,7 +2096,12 @@ function TextFileViewer({
         }}
         style={{ flex: 1, overflow: "auto", background: "var(--bg)", paddingBottom: showLoadMore ? 48 : undefined }}
       >
-        {effectiveDisplayMode === "diff" && hasGitDiff ? (
+        {editMode ? (
+          <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+            {saveError && <div role="alert" style={{ padding: "6px 12px", color: "#f87171", fontSize: 12 }}>{saveError}</div>}
+            <textarea aria-label="Edit file source" value={draft ?? ""} onChange={(event) => setDraft(event.target.value)} spellCheck={false} style={{ flex: 1, resize: "none", border: 0, outline: 0, padding: 16, color: "var(--text)", background: "var(--bg)", font: "13px/1.6 var(--font-mono)" }} />
+          </div>
+        ) : effectiveDisplayMode === "diff" && hasGitDiff ? (
           <MemoizedDiffView
             patch={gitDiff.patch!}
             wrapLines={wrapLines}

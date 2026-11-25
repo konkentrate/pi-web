@@ -6,6 +6,15 @@ import ts from "typescript";
 
 const source = await readFile(new URL("./FileViewer.tsx", import.meta.url), "utf8");
 
+test("source editing is limited to complete text and saves through the existing upload route", () => {
+  assert.match(source, /const canEdit = !isDeletedDiff && !isBinary && !data\?\.truncated && effectiveDisplayMode === "source"/);
+  assert.match(source, /type=upload&conflict=replace/);
+  assert.match(source, /method: "POST",\s*body: formData/);
+  assert.match(source, /if \(!response\.ok \|\| !result\.uploaded\?\.includes\(getFileName\(filePath\)\)\)/);
+  assert.match(source, /setSaveError\(error instanceof Error \? error\.message : String\(error\)\)/);
+  assert.match(source, /setDraft\(null\);\s*setEditMode\(false\)/);
+});
+
 test("lightweight source rows are skipped for highlighted, diff, and preview views", () => {
   // Execute the source-view calculations without mounting the file-fetching component.
   const file = ts.createSourceFile("FileViewer.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

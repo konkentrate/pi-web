@@ -62,6 +62,7 @@ interface Props {
   onFileSearchOpenChange?: (open: boolean) => void;
   /** Also list what Git ignores, dimmed (the explorer bar's switch). */
   showHidden?: boolean;
+  showDotDirectories?: boolean;
 }
 
 export interface FileExplorerHandle {
@@ -99,9 +100,12 @@ async function responseError(res: Response, fallback: string): Promise<Error> {
   return new Error(message);
 }
 
-async function fetchEntries(dirPath: string, showHidden = false): Promise<FileNode[]> {
+async function fetchEntries(dirPath: string, showHidden = false, showDotDirectories = false): Promise<FileNode[]> {
   const encoded = encodeFilePathForApi(dirPath);
-  const res = await fetch(`/api/files/${encoded}?type=list${showHidden ? "&hidden=1" : ""}`);
+  const params = new URLSearchParams({ type: "list" });
+  if (showHidden) params.set("hidden", "1");
+  if (showDotDirectories) params.set("dotdirs", "1");
+  const res = await fetch(`/api/files/${encoded}?${params}`);
   if (!res.ok) throw await responseError(res, "Failed to load files");
   const data = await res.json() as { entries?: FileEntry[] };
   return (data.entries ?? []).map((e) => ({
@@ -216,6 +220,7 @@ export function TreeNode({
   gitStatusByPath,
   changedDirectoryPaths,
   showHidden = false,
+  showDotDirectories = false,
   parentHidden,
   dropTargetPath,
   onDropFiles,
@@ -234,6 +239,7 @@ export function TreeNode({
   gitStatusByPath: Map<string, GitFileStatus>;
   changedDirectoryPaths: Set<string>;
   showHidden?: boolean;
+  showDotDirectories?: boolean;
   /** Set inside a hidden directory: Git has no answer there, so its entries inherit the reason. */
   parentHidden?: HiddenReason;
   dropTargetPath?: string | null;
@@ -276,7 +282,7 @@ export function TreeNode({
     setLoading(true);
     setLoadError(null);
     try {
-      const entries = await fetchEntries(node.fullPath, showHidden);
+      const entries = await fetchEntries(node.fullPath, showHidden, showDotDirectories);
       setChildren(entries);
       setLoaded(true);
     } catch (error) {
@@ -284,19 +290,20 @@ export function TreeNode({
     } finally {
       setLoading(false);
     }
-  }, [loaded, node.fullPath, showHidden]);
+  }, [loaded, node.fullPath, showHidden, showDotDirectories]);
 
   // The switch changes what every listing holds: reload an open directory now
   // and a collapsed one when it next opens.
-  const listedShowHiddenRef = useRef(showHidden);
+  const listedShowHiddenRef = useRef(`${showHidden}:${showDotDirectories}`);
   useEffect(() => {
-    if (listedShowHiddenRef.current === showHidden) return;
-    listedShowHiddenRef.current = showHidden;
+    const visibility = `${showHidden}:${showDotDirectories}`;
+    if (listedShowHiddenRef.current === visibility) return;
+    listedShowHiddenRef.current = visibility;
     if (!loaded) return;
     if (open && !pendingLinkTarget) loadChildren(true);
     else setLoaded(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showHidden]);
+  }, [showHidden, showDotDirectories]);
 
   // A hidden directory left expanded mounts open again when the switch comes
   // back on, before anything listed it.
@@ -585,6 +592,7 @@ export function TreeNode({
               gitStatusByPath={gitStatusByPath}
               changedDirectoryPaths={changedDirectoryPaths}
               showHidden={showHidden}
+              showDotDirectories={showDotDirectories}
               parentHidden={hidden}
               dropTargetPath={dropTargetPath}
               onDropFiles={onDropFiles}
@@ -894,6 +902,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   fileSearchOpen = false,
   onFileSearchOpenChange,
   showHidden = false,
+  showDotDirectories = false,
 }, ref) {
   const { t } = useI18n();
   const [roots, setRoots] = useState<FileNode[]>([]);
@@ -1221,12 +1230,12 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     setLoading(cwdChanged);
     setError(null);
     let cancelled = false;
-    fetchEntries(cwd, showHidden)
+    fetchEntries(cwd, showHidden, showDotDirectories)
       .then((entries) => { if (!cancelled) setRoots(entries); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [cwd, refreshKey, treeRefreshKey, showHidden]);
+  }, [cwd, refreshKey, treeRefreshKey, showHidden, showDotDirectories]);
 
   // Files changed outside pi-web (an editor, a terminal) show up once the
   // window is back in front (#1144).
@@ -1588,6 +1597,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
                 gitStatusByPath={gitStatusByPath}
                 changedDirectoryPaths={changedDirectoryPaths}
                 showHidden={showHidden}
+                showDotDirectories={showDotDirectories}
                 dropTargetPath={dropTargetPath}
                 onDropFiles={handleDropFiles}
                 onDropTargetChange={handleDropTargetChange}
