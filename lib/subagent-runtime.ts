@@ -127,6 +127,38 @@ const CLOSED_BEFORE_RUN = "Subagent session was closed before its run started. S
 
 const TURN_LIMIT_INSTRUCTION = "You have reached your turn limit. Wrap up immediately and provide your final answer now.";
 
+const MODEL_REQUEST_METHODS = new Set<PropertyKey>([
+  "stream", "complete", "streamSimple", "completeSimple",
+  "streamDeferred", "fetchDeferred", "cancelDeferred",
+]);
+
+function withModelRuntimeSessionId(modelRuntime: ModelRuntime, sessionId: string): ModelRuntime {
+  return new Proxy(modelRuntime, {
+    get(target, property) {
+      const member = Reflect.get(target, property, target);
+      if (!MODEL_REQUEST_METHODS.has(property) || typeof member !== "function") {
+        return typeof member === "function" ? member.bind(target) : member;
+      }
+      return (...args: unknown[]) => {
+        const options = (args[2] && typeof args[2] === "object" ? args[2] : {}) as {
+          headers?: Record<string, string>;
+          [key: string]: unknown;
+        };
+        args[2] = {
+          ...options,
+          sessionId,
+          headers: {
+            ...options.headers,
+            "x-opencode-session": sessionId,
+            "x-litellm-session-id": sessionId,
+          },
+        };
+        return Reflect.apply(member, target, args);
+      };
+    },
+  }) as ModelRuntime;
+}
+
 /**
  * How the last model request ended when `prompt()` resolved anyway: pi records a provider
  * failure, or a request stopped from the child's own chat, on the assistant message.
@@ -679,10 +711,13 @@ export function createSubagentController(
         ...(skillsBinding.loaderOptions.extensionFactories ?? []),
       ];
       if (!chatOnly) initTheme();
+      const sessionManager = isolatedWorktree
+        ? SessionManager.create(childCwd, undefined, { parentSession: parent.sessionFile })
+        : SessionManager.create(parent.cwd, undefined, { parentSession: parent.sessionFile });
       const services = await createAgentSessionServices({
         cwd: childCwd,
         agentDir,
-        modelRuntime: parentModelRuntime,
+        modelRuntime: withModelRuntimeSessionId(parentModelRuntime, sessionManager.getSessionId()),
         settingsManager,
         resourceLoaderOptions: {
           ...subagentExtensionLoaderOptions({ ...profile, mcp: mcpEnabled }),
@@ -724,9 +759,6 @@ export function createSubagentController(
       mcpScope.tools = activeTools;
       mcpScope.allExtensionTools = allExtensionTools;
 
-      const sessionManager = isolatedWorktree
-        ? SessionManager.create(childCwd, undefined, { parentSession: parent.sessionFile })
-        : SessionManager.create(parent.cwd, undefined, { parentSession: parent.sessionFile });
       const createdAt = new Date().toISOString();
       const metadata: SubagentMetadata = {
         version: 1,
